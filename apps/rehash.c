@@ -573,7 +573,8 @@ int rehash_main(int argc, char **argv)
             errs += do_dir(e, h);
         OPENSSL_free(m);
     } else {
-        errs += do_dir(X509_get_default_cert_dir(), h);
+        /* The default list's others are the packages' own, which have links. */
+        errs += do_dir("/etc/ssl/certs", h);
     }
 
 end:
