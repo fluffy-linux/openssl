@@ -385,7 +385,11 @@ int X509_load_cert_crl_file_ex(X509_LOOKUP *ctx, const char *file, int type,
             glob_t gbuf = { 0 };
             size_t gi;
             int total = 0;
-            int grc = glob(file, GLOB_NOESCAPE, NULL, &gbuf);
+            /* The default is a list; another name may have a ':' in it. */
+            int flags = strcmp(file, X509_get_default_cert_file()) == 0
+                ? GLOB_PATHS
+                : GLOB_NOESCAPE;
+            int grc = glob(file, flags, NULL, &gbuf);
 
             if (grc == GLOB_NOSPACE) {
                 globfree(&gbuf);
