@@ -85,7 +85,7 @@ __owur static ossl_inline int ossl_assert_int(int expr, const char *exprstr,
 #define X509_CERT_DIR "/etc/ssl/certs:" OPENSSLDIR "/certs"
 #define X509_CERT_FILE "/etc/ssl/cert.pem:" OPENSSLDIR "/cert.pem"
 #define X509_PRIVATE_DIR OPENSSLDIR "/private"
-#define CTLOG_FILE OPENSSLDIR "/ct_log_list.cnf"
+#define CTLOG_FILE OPENSSLDIR "/ct_log_list.cnf:/etc/ssl/ct_log_list.cnf"
 #else
 #define X509_CERT_AREA "OSSL$DATAROOT:[000000]"
 #define X509_CERT_DIR "OSSL$DATAROOT:[CERTS]"

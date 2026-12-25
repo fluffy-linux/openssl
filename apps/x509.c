@@ -335,6 +335,8 @@ static CONF *load_ext_conf(const char *file, const char *sect, int quiet)
     BIO *bio = NULL;
     CONF *conf;
 
+    if (file == NULL && strstr(default_config_file, "/*/") != NULL)
+        return app_load_config_internal(default_config_file, quiet);
     if (file == NULL)
         file = default_config_file;
     if (file != NULL && *file != '\0')

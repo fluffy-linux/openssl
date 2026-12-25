@@ -23,7 +23,7 @@ setup("test_fluffy_glob");
 plan skip_all => "glob(3) lookups are Unix only"
     if $^O eq 'MSWin32' || $^O eq 'VMS';
 
-plan tests => 15;
+plan tests => 18;
 
 my $td = rel2abs("fx");
 
@@ -112,19 +112,70 @@ EOF
          "-cert", "$td/ca1.pem", "-gencrl",
          "-out", "$td/sw/pkgB/etc/ssl/crl/ca1.pem") or return 0;
     spew("$td/sw/pkgA/etc/ssl/crl/empty.pem", "");
+
+    # Two packages' openssl.cnf and /etc's, none enough alone.
+    spew("$td/sw/pkgA/etc/ssl/openssl.cnf", <<"EOF");
+who = pkgA
+extensions = exts
+[ req ]
+distinguished_name = dn
+prompt = no
+[ dn ]
+O = pkgA
+[ exts ]
+subjectAltName = DNS:from.pkgA
+EOF
+    spew("$td/sw/pkgB/etc/ssl/openssl.cnf", <<"EOF");
+[ dn ]
+CN = pkgB
+[ cmp ]
+ref = client
+secret = pass:wrong
+EOF
+    spew("$td/etc/ssl/openssl.cnf", <<"EOF");
+who = etc
+[ dn ]
+O = etc
+[ cmp ]
+secret = pass:test
+EOF
+    spew("$td/sw/pkgA/etc/ssl/bad.cnf", "a = b\n");
+    spew("$td/sw/pkgB/etc/ssl/bad.cnf", "a = b\nno equals sign\n");
     return 1;
 }
 
 my $have_fixture = ok(fixture(), "build CA/leaf/CRL fixture");
 
 SKIP: {
-    skip "no fixture", 14 unless $have_fixture;
+    skip "no fixture", 17 unless $have_fixture;
 
     my $bundle = "$td/sw/*/etc/ssl/certs/ca-certificates.crt";
     my $crls = "$td/sw/*/etc/ssl/crl/*.pem";
+    my $confs = "$td/sw/*/etc/ssl/openssl.cnf:$td/etc/ssl/openssl.cnf";
 
-    ok(run(test(["fluffy_glob_test", $crls, "1"])),
-       "X509_load_crl_file glob and CONF_get1_default_config_file");
+    ok(run(test(["fluffy_glob_test", $crls, "1", $confs,
+                 "$td/sw/*/etc/ssl/bad.cnf"])),
+       "X509_load_crl_file glob, the default openssl.cnf and lists of them");
+
+    {
+        local $ENV{OPENSSL_CONF} = $confs;
+        ok(ossl("req", "-new", "-key", "$td/leaf1.key", "-out", "$td/conf.csr")
+           && grep(/^subject=CN=pkgB, O=etc$/,
+                   run(app(["openssl", "req", "-in", "$td/conf.csr", "-noout",
+                            "-subject"]), capture => 1)),
+           "req takes its settings from all of a list's files");
+        ok(ossl("x509", "-req", "-in", "$td/conf.csr", "-key", "$td/leaf1.key",
+                "-days", "1", "-out", "$td/conf.pem")
+           && grep(/DNS:from\.pkgA/,
+                   run(app(["openssl", "x509", "-in", "$td/conf.pem", "-noout",
+                            "-ext", "subjectAltName"]), capture => 1)),
+           "x509 takes its default extensions from a list's files");
+        ok(ossl("cmp", "-cmd", "cr", "-subject", "/CN=any",
+                "-newkey", "$td/leaf1.key", "-use_mock_srv",
+                "-srv_ref", "server", "-srv_secret", "pass:test",
+                "-rsp_cert", "$td/leaf1.pem", "-certout", "$td/cmp.pem"),
+           "cmp takes its section from a list's files");
+    }
 
     indir catdir("fx", "cwd") => sub {
         ok(ossl("verify", "-no-CAfile", "-no-CAstore", "-CApath",

@@ -362,7 +362,20 @@ CONF *app_load_config_internal(const char *filename, int quiet)
     BIO *in;
     CONF *conf;
 
-    if (filename == NULL || *filename != '\0') {
+    if (filename != NULL && strstr(filename, "/*/") != NULL) {
+        /* The default is a list of files, which NCONF_load() reads. */
+        conf = NCONF_new_ex(app_get0_libctx(), NULL);
+        if (NCONF_load(conf, filename, NULL) <= 0) {
+            if (!quiet) {
+                BIO_printf(bio_err, "%s: Can't load config file \"%s\"\n",
+                    opt_getprog(), filename);
+                ERR_print_errors(bio_err);
+            }
+            ERR_clear_error();
+            NCONF_free(conf);
+            conf = NULL;
+        }
+    } else if (filename == NULL || *filename != '\0') {
         if ((in = bio_open_default_(filename, 'r', FORMAT_TEXT, quiet)) == NULL)
             return NULL;
         conf = app_load_config_bio(in, filename);

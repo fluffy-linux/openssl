@@ -11,10 +11,6 @@
 #include "internal/rcu.h"
 #include <stdio.h>
 #include <ctype.h>
-#if !defined(_WIN32) && !defined(OPENSSL_SYS_VMS)
-#include <glob.h>
-#include <unistd.h>
-#endif
 #include <openssl/crypto.h>
 #include <openssl/conf.h>
 #include "internal/conf.h"
@@ -645,7 +641,7 @@ void CONF_module_set_usr_data(CONF_MODULE *pmod, void *usr_data)
     pmod->usr_data = usr_data;
 }
 
-/* Return default config file name */
+/* Return default config file name: a list for NCONF_load(), /etc's file last */
 char *CONF_get1_default_config_file(void)
 {
     const char *t;
@@ -654,11 +650,6 @@ char *CONF_get1_default_config_file(void)
 
     if ((file = ossl_safe_getenv("OPENSSL_CONF")) != NULL)
         return OPENSSL_strdup(file);
-
-#if !defined(_WIN32) && !defined(OPENSSL_SYS_VMS)
-    if (access("/etc/ssl/" OPENSSL_CONF, R_OK) == 0)
-        return OPENSSL_strdup("/etc/ssl/" OPENSSL_CONF);
-#endif
 
     t = X509_get_default_cert_area();
     /*
@@ -676,38 +667,14 @@ char *CONF_get1_default_config_file(void)
 #ifndef OPENSSL_SYS_VMS
     sep = "/";
 #endif
-    size = strlen(t) + strlen(sep) + strlen(OPENSSL_CONF) + 1;
+    size = strlen(t) + strlen(sep) + strlen(OPENSSL_CONF)
+        + sizeof(":/etc/ssl/" OPENSSL_CONF);
     file = OPENSSL_malloc(size);
 
     if (file == NULL)
         return NULL;
-    BIO_snprintf(file, size, "%s%s%s", t, sep, OPENSSL_CONF);
-
-#if !defined(_WIN32) && !defined(OPENSSL_SYS_VMS)
-    if (strpbrk(file, "*?[") != NULL) {
-        glob_t gbuf = { 0 };
-        int grc = glob(file, GLOB_NOESCAPE, NULL, &gbuf);
-        size_t gi;
-
-        OPENSSL_free(file);
-        if (grc == GLOB_NOSPACE) {
-            globfree(&gbuf);
-            return NULL;
-        }
-        if (grc == 0) {
-            for (gi = 0; gi < gbuf.gl_pathc; gi++) {
-                if (access(gbuf.gl_pathv[gi], R_OK) == 0) {
-                    char *match = OPENSSL_strdup(gbuf.gl_pathv[gi]);
-
-                    globfree(&gbuf);
-                    return match;
-                }
-            }
-        }
-        globfree(&gbuf);
-        return OPENSSL_strdup("/etc/ssl/" OPENSSL_CONF);
-    }
-#endif
+    BIO_snprintf(file, size, "%s%s%s:/etc/ssl/" OPENSSL_CONF, t, sep,
+        OPENSSL_CONF);
 
     return file;
 }

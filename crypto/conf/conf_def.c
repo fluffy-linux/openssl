@@ -9,6 +9,7 @@
 
 /* Part of the code in here was originally in conf.c, which is now removed */
 
+#include <glob.h>
 #include <stdio.h>
 #include <string.h>
 #include "internal/e_os.h" /* struct stat */
@@ -164,7 +165,7 @@ static int def_destroy_data(CONF *conf)
     return 1;
 }
 
-static int def_load(CONF *conf, const char *name, long *line)
+static int def_load_file(CONF *conf, const char *name, long *line)
 {
     int ret;
     BIO *in = NULL;
@@ -185,6 +186,34 @@ static int def_load(CONF *conf, const char *name, long *line)
     ret = def_load_bio(conf, in, line);
     BIO_free(in);
 
+    return ret;
+}
+
+/*
+ * The default files' names are lists: every package's file, then /etc's.
+ * They are read as one file, in which a later value of a name counts.
+ */
+static int def_load(CONF *conf, const char *name, long *line)
+{
+    glob_t files;
+    size_t i;
+    int ret;
+
+    if (name == NULL || strstr(name, "/*/") == NULL)
+        return def_load_file(conf, name, line);
+
+    ret = glob(name, GLOB_PATHS, NULL, &files);
+    if (ret != 0) {
+        ERR_raise(ERR_LIB_CONF,
+            ret == GLOB_NOMATCH ? CONF_R_NO_SUCH_FILE : ERR_R_SYS_LIB);
+        return 0;
+    }
+    for (ret = 1, i = 0; ret > 0 && i < files.gl_pathc; i++) {
+        ret = def_load_file(conf, files.gl_pathv[i], line);
+        if (ret <= 0)
+            ERR_add_error_data(2, " in ", files.gl_pathv[i]);
+    }
+    globfree(&files);
     return ret;
 }
 
@@ -243,7 +272,8 @@ static int def_load_bio(CONF *conf, BIO *in, long *line)
         goto err;
     }
 
-    sv = _CONF_new_section(conf, section);
+    if ((sv = _CONF_get_section(conf, section)) == NULL)
+        sv = _CONF_new_section(conf, section);
     if (sv == NULL) {
         ERR_raise(ERR_LIB_CONF, CONF_R_UNABLE_TO_CREATE_NEW_SECTION);
         goto err;

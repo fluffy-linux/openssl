@@ -3687,6 +3687,7 @@ int cmp_main(int argc, char **argv)
     configfile = opt_config != NULL ? opt_config : default_config_file;
     if (configfile != NULL && configfile[0] != '\0' /* non-empty string */
         && (configfile != default_config_file
+            || strstr(configfile, "/*/") != NULL /* openssl's own is there */
             || access(configfile, F_OK) != -1)) {
         CMP_info2("Using section(s) '%s' of OpenSSL configuration file '%s'",
             opt_section, configfile);
