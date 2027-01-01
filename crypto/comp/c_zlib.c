@@ -98,6 +98,18 @@ static zError__ft p_zError = NULL;
 
 static DSO *zlib_dso = NULL;
 
+/* https://uapi-group.org/specifications/specs/elf_dlopen_metadata/ */
+#define ZLIB_NOTE "[{\"feature\":\"zlib\","                                    \
+                  "\"description\":\"Compress with zlib\","                      \
+                  "\"priority\":\"suggested\",\"soname\":[\"libz.so\"]}]"
+static const struct {
+    unsigned int namesz, descsz, type;
+    char vendor[4];
+    char json[sizeof(ZLIB_NOTE)];
+} zlib_note __attribute__((used, aligned(4), section(".note.dlopen"))) = {
+    4, sizeof(ZLIB_NOTE), 0x407c0c0a, "FDO", ZLIB_NOTE
+};
+
 #define compress p_compress
 #define uncompress p_uncompress
 #define inflateEnd p_inflateEnd
