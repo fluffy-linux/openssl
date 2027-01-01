@@ -293,6 +293,11 @@ DEFINE_RUN_ONCE_STATIC(ossl_comp_zlib_init)
 #endif
 #endif
 
+    /*
+     * Without zlib there is no compression, which is no error here: the first
+     * SSL_CTX of a process asks, to know what it can offer.
+     */
+    ERR_set_mark();
     zlib_dso = DSO_load(NULL, LIBZ, NULL, 0);
     if (zlib_dso != NULL) {
         p_compress = (compress_ft)DSO_bind_func(zlib_dso, "compress");
@@ -305,6 +310,7 @@ DEFINE_RUN_ONCE_STATIC(ossl_comp_zlib_init)
         p_deflateInit_ = (deflateInit__ft)DSO_bind_func(zlib_dso, "deflateInit_");
         p_zError = (zError__ft)DSO_bind_func(zlib_dso, "zError");
     }
+    ERR_pop_to_mark();
 
     if (p_compress == NULL || p_uncompress == NULL || p_inflateEnd == NULL
         || p_inflate == NULL || p_inflateInit_ == NULL
