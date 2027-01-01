@@ -78,6 +78,11 @@ BIO *ossl_cms_CompressedData_init_bio(const CMS_ContentInfo *cms)
         ERR_raise(ERR_LIB_CMS, CMS_R_UNSUPPORTED_COMPRESSION_ALGORITHM);
         return NULL;
     }
+    /* zlib's library may be opened when needed, and not be there */
+    if (BIO_f_zlib() == NULL) {
+        ERR_raise(ERR_LIB_CMS, CMS_R_UNSUPPORTED_COMPRESSION_ALGORITHM);
+        return NULL;
+    }
     return BIO_new(BIO_f_zlib());
 }
 

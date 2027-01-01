@@ -514,6 +514,10 @@ int enc_main(int argc, char **argv)
 #ifndef OPENSSL_NO_COMP
 #ifndef OPENSSL_NO_ZLIB
     if (do_zlib) {
+        if (BIO_f_zlib() == NULL) {
+            BIO_printf(bio_err, "%s: zlib's library can't be opened\n", prog);
+            goto end;
+        }
         if ((bzl = BIO_new(BIO_f_zlib())) == NULL)
             goto end;
         if (debug) {
