@@ -101,7 +101,7 @@ static DSO *zlib_dso = NULL;
 /* https://uapi-group.org/specifications/specs/elf_dlopen_metadata/ */
 #define ZLIB_NOTE "[{\"feature\":\"zlib\","                                    \
                   "\"description\":\"Compress with zlib\","                      \
-                  "\"priority\":\"suggested\",\"soname\":[\"libz.so\"]}]"
+                  "\"priority\":\"suggested\",\"soname\":[\"libz.so.1\"]}]"
 static const struct {
     unsigned int namesz, descsz, type;
     char vendor[4];
@@ -282,6 +282,8 @@ static CRYPTO_ONCE zlib_once = CRYPTO_ONCE_STATIC_INIT;
 DEFINE_RUN_ONCE_STATIC(ossl_comp_zlib_init)
 {
 #ifdef ZLIB_SHARED
+    int flags = 0;
+
     /* LIBZ may be externally defined, and we should respect that value */
 #ifndef LIBZ
 #if defined(OPENSSL_SYS_WINDOWS) || defined(OPENSSL_SYS_WIN32)
@@ -289,7 +291,9 @@ DEFINE_RUN_ONCE_STATIC(ossl_comp_zlib_init)
 #elif defined(OPENSSL_SYS_VMS)
 #define LIBZ "LIBZ"
 #else
-#define LIBZ "z"
+    /* Not "z", libz.so, which is there to link with, whatever its version */
+#define LIBZ "libz.so.1"
+    flags = DSO_FLAG_NO_NAME_TRANSLATION;
 #endif
 #endif
 
@@ -298,7 +302,7 @@ DEFINE_RUN_ONCE_STATIC(ossl_comp_zlib_init)
      * SSL_CTX of a process asks, to know what it can offer.
      */
     ERR_set_mark();
-    zlib_dso = DSO_load(NULL, LIBZ, NULL, 0);
+    zlib_dso = DSO_load(NULL, LIBZ, NULL, flags);
     if (zlib_dso != NULL) {
         p_compress = (compress_ft)DSO_bind_func(zlib_dso, "compress");
         p_uncompress = (uncompress_ft)DSO_bind_func(zlib_dso, "uncompress");
